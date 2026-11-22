@@ -264,11 +264,25 @@ printed outside surface; the board's thickness sits behind it.
   Inward (valley) folds can't be grooved in thick board, so **Cut Valley
   Folds** cuts them; Edit Cuts joins still win, and the panel says how many
   inward folds are left.
+* **Butt** folds and joins, the alternative to V-grooves and mitres: the
+  cut on the back sits to *one side* of the line instead of centred on it.
+  One board runs straight through to the corner; the other is rebated (its
+  back and core cut away to the liner, 5 mm for a square corner in 5 mm
+  board) so its end butts against the first and its printed liner wraps
+  over the first one's end. Square cuts, so easier than a V. At a fold the
+  rebate goes on the face further from the middle of the piece, and along a
+  seam on one piece for the whole seam; **Shift+click** a fold or seam in
+  Edit Cuts to rebate the other side (the rebates show in purple on the
+  layout while you edit). At corners sharper than square the through board
+  is also bevelled a little at the back.
+
+The Material panel shows small end-on pictures of V-Groove vs Butt folds
+and Mitre vs Butt joins, with your choice highlighted.
 
 Every setting can be adjusted after picking a material. Export **Back
 Marks** for the back of the board: the outline, V-grooves (with the fold
-line dashed) and mitre lines, mirrored so they line up when printed on
-the reverse of the sheet or traced.
+line dashed), mitre lines and butt rebates (purple), mirrored so they line
+up when printed on the reverse of the sheet or traced.
 
 ## How it works
 
@@ -320,6 +334,7 @@ python tests/test_v14.py           # assembly page, piece letters, true colours
 python tests/test_v15.py           # flaps on open edges, page arrangements
 python tests/test_v16.py           # Apply Cuts: cuts wait, untouched pieces kept
 python tests/test_v17.py           # Also Export: back, cut, crease files in one go
+python tests/test_v18.py           # butt folds and joins, Material panel pictures
 scripts/test.sh                    # all of the above
 ```
 

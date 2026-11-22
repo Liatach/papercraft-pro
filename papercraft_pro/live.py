@@ -210,12 +210,14 @@ def regenerate(scene, depsgraph, obj, force=False, full=False, hold=False, stabl
     messages = []
     if src.rule_cuts:
         messages.append(f"{src.rule_cuts} cut(s) from colour/material/sharp rules")
-    if props.fold_style == "VGROOVE" and props.board_thickness >= 1.0:
+    if props.fold_style in ("VGROOVE", "BUTT") and props.board_thickness >= 1.0:
         inward = sum(1 for i in res.edges.values()
                      if i.kind == "fold" and i.angle < -math.radians(max(props.fold_min_angle, 1.0)))
         if inward:
             messages.append(
-                f"{inward} inward fold(s) can't be V-grooved in thick board: cut them "
+                f"{inward} inward fold(s) can't be "
+                + ("V-grooved" if props.fold_style == "VGROOVE" else "butt-folded")
+                + " in thick board: cut them "
                 "(Cut Valley Folds; your Edit Cuts joins override it) or crease them"
             )
     props.info_message = "; ".join(messages + res.warnings + lay.messages)

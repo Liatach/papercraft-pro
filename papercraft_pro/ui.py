@@ -158,7 +158,7 @@ class PAPERCRAFT_PT_material(_Child, bpy.types.Panel):
     def draw(self, context):
         import math
 
-        from .core.board import groove_width, mitre_inset
+        from .core.board import butt_rebate, groove_width, mitre_inset
 
         layout = self.layout
         layout.use_property_split = True
@@ -185,11 +185,52 @@ class PAPERCRAFT_PT_material(_Child, bpy.types.Panel):
 
                 box.label(text=f"90° fold: pieces {bend_shortening(props.fold_radius, right):.2f} "
                                "mm shorter", icon="MOD_BEVEL")
-            if props.join_style == "MITRE":
-                box.label(text=f"90° corner: back bevelled {mitre_inset(t, right):.1f} mm",
+            elif props.fold_style == "BUTT":
+                box.label(text=f"90° fold: rebate {butt_rebate(t, right):.1f} mm on one side",
                           icon="MOD_BEVEL")
-            if props.fold_style == "VGROOVE" or props.join_style == "MITRE":
+            if props.join_style == "MITRE":
+                box.label(text=f"90° corner: both backs bevelled {mitre_inset(t, right):.1f} mm",
+                          icon="MOD_BEVEL")
+            elif props.join_style == "BUTT":
+                box.label(text=f"90° corner: one piece rebated {butt_rebate(t, right):.1f} mm",
+                          icon="MOD_BEVEL")
+            if "BUTT" in (props.fold_style, props.join_style):
+                box.label(text="Shift+click in Edit Cuts: rebate the other side", icon="INFO")
+            if {props.fold_style, props.join_style} & {"VGROOVE", "MITRE", "BUTT"}:
                 box.label(text="Export Back Marks for the back of the board", icon="INFO")
+                _style_guide(layout, props)
+
+
+# Cross-section pictures of the board styles (icons/, drawn by
+# scripts/make_icons.py), so it's clear which is which.
+_GUIDES = {"fold_vgroove": "V-Groove", "fold_butt": "Butt",
+           "join_mitre": "Mitre", "join_butt": "Butt"}
+_previews = None
+
+
+def _guide_icon(name):
+    if _previews is None:
+        return 0
+    item = _previews.get(name)
+    return item.icon_id if item is not None else 0
+
+
+def _style_guide(layout, props):
+    """Fold and join styles side by side, the chosen ones highlighted."""
+    if _previews is None:
+        return
+    box = layout.box()
+    for prefix, chosen, title in (("fold", props.fold_style, "Folds (end view: flat, then folded)"),
+                                  ("join", props.join_style, "Joins (end view: pieces, then joined)")):
+        box.label(text=title)
+        row = box.row()
+        for name, label in _GUIDES.items():
+            if not name.startswith(prefix):
+                continue
+            col = row.column(align=True)
+            col.active = name.split("_", 1)[1].upper() == chosen
+            col.template_icon(icon_value=_guide_icon(name), scale=5.0)
+            col.label(text=label)
 
 
 class PAPERCRAFT_PT_pieces(_Child, bpy.types.Panel):
@@ -358,10 +399,30 @@ classes = (
 
 
 def register():
+    global _previews
+    import os
+
+    try:
+        from bpy.utils import previews
+
+        _previews = previews.new()
+        folder = os.path.join(os.path.dirname(__file__), "icons")
+        for name in _GUIDES:
+            path = os.path.join(folder, name + ".png")
+            if os.path.exists(path):
+                _previews.load(name, path, "IMAGE")
+    except Exception:  # no previews (e.g. background mode): no pictures
+        _previews = None
     for c in classes:
         bpy.utils.register_class(c)
 
 
 def unregister():
+    global _previews
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
+    if _previews is not None:
+        from bpy.utils import previews
+
+        previews.remove(_previews)
+        _previews = None

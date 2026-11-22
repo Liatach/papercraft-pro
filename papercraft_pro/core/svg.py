@@ -199,9 +199,10 @@ def export_pages(
               BACK pages), on the scrap below it with Tabs & Scrap, none
               with numbers Off.
     assembly  add the assembly page (see core.assembly) after the sheets.
-    board     thick materials: dict(thickness=mm, fold_style, join_style).
-              Content BACK draws the back of each sheet mirrored (outlines,
-              V-grooves with their fold line, mitre bevels).
+    board     thick materials: dict(thickness=mm, fold_style, join_style,
+              flips=edge keys whose butt side is swapped). Content BACK draws
+              the back of each sheet mirrored (outlines, V-grooves with their
+              fold line, mitre bevels, butt rebates).
     fold_min_angle  folds flatter than this (degrees) are not drawn
     bleed     mm of colour/texture spill past edges, hides white slivers
     """
@@ -245,7 +246,7 @@ def export_pages(
     page_count = max(lay.page_count, 1)
     pages = [
         {"defs": [], "faces": [], "tabs": [], "cut": [], "mountain": [], "valley": [],
-         "numbers": [], "tex_used": set(), "clip": [], "groove": [], "bevel": [], "glue": [], "pieces": []}
+         "numbers": [], "tex_used": set(), "clip": [], "groove": [], "bevel": [], "rebate": [], "glue": [], "pieces": []}
         for _ in range(page_count)
     ]
     pattern_n = [0]
@@ -373,7 +374,8 @@ def export_pages(
         from .board import board_marks
 
         marks = board_marks(res, lay, board["thickness"], board.get("fold_style", "CREASE"),
-                            board.get("join_style", "TABS"), min_fold)
+                            board.get("join_style", "TABS"), min_fold,
+                            board.get("flips", frozenset()))
         centre = f'style="stroke-dasharray:{_fmt(line_width * 6)},{_fmt(line_width * 4)}"'
         for n, m in enumerate(marks):
             if n >= len(pages):
@@ -386,6 +388,15 @@ def export_pages(
                         f'<path d="M {pt(a)} L {pt(b)}" {centre}/>')
                 for a, b in m["bevel_back"]:
                     pages[n]["bevel"].append(line(a, b))
+                for poly in m["rebate_back"]:
+                    pages[n]["rebate"].append(
+                        f'<polygon points="{" ".join(pt(q) for q in poly)}" style="stroke:none"/>')
+                for a, b in m["rebate_line"]:
+                    pages[n]["rebate"].append(line(a, b))
+                for a, b in m["rebate_fold"]:
+                    pages[n]["rebate"].append(
+                        f'<path d="M {pt(a)} L {pt(b)}" style="fill:none;'
+                        f'stroke-dasharray:{_fmt(line_width * 6)},{_fmt(line_width * 4)}"/>')
     if glue_guides and content in ("PRINT", "ART_CUT", "BACK"):
         for page_n, poly in glue_footprints(res, lay):
             outer, pts_ = poly
@@ -470,6 +481,8 @@ def export_pages(
                        "stroke-linecap:round"),
             ("bevel", f"fill:none;stroke:#d9711c;stroke-width:{_fmt(line_width)};"
                       "stroke-linecap:round"),
+            ("rebate", f"fill:#8e44ad;fill-opacity:0.15;stroke:#8e44ad;"
+                       f"stroke-width:{_fmt(line_width)};stroke-linecap:round"),
             ("numbers", "font-family:sans-serif;fill:#333333"),
             ("pieces", "font-family:sans-serif;font-size:4px;fill:#555555"),
         ]
@@ -478,7 +491,7 @@ def export_pages(
         if lines_only:
             keep = {"CUT": ("cut",), "CREASE": ("mountain", "valley"),
                     "LINES": ("mountain", "valley", "cut"),
-                    "BACK": ("glue", "cut", "groove", "bevel", "pieces")}[content]
+                    "BACK": ("glue", "cut", "groove", "bevel", "rebate", "pieces")}[content]
             groups = [(name, style) for name, style in groups if name in keep]
         for name, style in groups:
             attr = f' style="{style}"' if style else ""
@@ -488,11 +501,17 @@ def export_pages(
             parts.extend(layers[name])
             parts.append("</g>")
         if mirror:
+            key = [("glue", "grey: glue guides"),
+                   ("groove", "blue: V-grooves (dashed = fold line)"),
+                   ("bevel", "orange: bevel, carve the back away to this line"),
+                   ("rebate", "purple: butt rebate, cut back and core away, keep the liner "
+                              "(dashed = fold line)")]
+            legend = " · ".join(text for name, text in key if layers[name])
             parts.append(
                 f'<text x="{_fmt(lay.margin)}" y="{_fmt(H - lay.margin / 3)}" '
                 f'style="font-family:sans-serif;font-size:2.5px;fill:#888888">'
-                f'{escape(title)} · page {n} BACK (mirrored) · grey: glue guides · blue: V-grooves '
-                f'(dashed = fold line) · orange: mitre, carve the back away to this line</text>'
+                f'{escape(title)} · page {n} BACK (mirrored)'
+                + (f" · {legend}" if legend else "") + '</text>'
             )
         if not lines_only:  # text would import into cutter software as shapes
             parts.append(

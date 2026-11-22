@@ -5,11 +5,15 @@ Hover an edge on the 3D model or on the paper layout: it lights up in both
 places. Click to cut a fold or join a cut; click a tab to move it to the
 other side of its seam; click an open edge (or Ctrl/Alt-click) to add or
 remove a flap for joining it to another part. Works across split viewports.
+With Butt folds or joins in thick board, Shift+click a fold or seam to
+rebate the other side (the rebates show in purple on the layout).
 
 With Live Layout off (the default) cut and join clicks only mark the edge:
 the pieces stay put, the marks show in their own colours, and Apply Cuts
 unfolds once with all of them. With Live Layout on every click unfolds.
 """
+
+import math
 
 import bpy
 import gpu
@@ -36,6 +40,8 @@ COLORS = {
     "pending_join": (0.2, 0.85, 0.3, 1.0),
     "pending_free": (0.85, 0.85, 0.85, 1.0),
     "revert": (0.85, 0.85, 0.85, 1.0),  # hover: take a waiting mark back
+    "butt": (0.56, 0.27, 0.68, 1.0),  # hover (Shift): rebate the other side
+    "rebate": (0.7, 0.4, 0.85, 0.9),  # where each butt rebate is cut to
 }
 
 
@@ -213,7 +219,7 @@ def apply_pick(src_obj, p, entry=None):
         joined = p.key in getattr(res, "applied_joins", ())
         if joined or mesh.attributes.get(JOIN_ATTR) is not None:
             _int_attr(mesh, JOIN_ATTR).data[ei].value = int(joined)
-    elif p.action == "flip":
+    elif p.action in ("flip", "butt"):
         attr = _int_attr(mesh, FLIP_ATTR)
         attr.data[ei].value = 0 if attr.data[ei].value else 1
     elif p.action == "outer":
@@ -253,6 +259,31 @@ def pending_segments(entry):
         segs.append((Vector(verts[key[0]]), Vector(verts[key[1]])))
         segs.extend(layout_segments(entry, key))
     return out
+
+
+def _butt_edge(props, info):
+    """Does Shift+click swap a butt rebate on this edge?"""
+    if props.board_thickness < 1.0 or len(info.uses) != 2 or info.angle <= 0:
+        return False
+    if abs(info.angle) <= math.radians(props.fold_min_angle):
+        return False
+    style = props.fold_style if info.kind == KIND_FOLD else props.join_style
+    return style == "BUTT"
+
+
+def rebate_segments(entry, props):
+    """The line each butt rebate is cut to, on the layout (world space)."""
+    if props.board_thickness < 1.0 or "BUTT" not in (props.fold_style, props.join_style):
+        return []
+    if entry.frame is None:
+        return []
+    from .core.board import board_marks
+
+    marks = board_marks(entry.res, entry.lay, props.board_thickness, props.fold_style,
+                        props.join_style, math.radians(props.fold_min_angle),
+                        live._keys(entry.src.flips))
+    return [(entry.frame.to_world(n, a, 0.25), entry.frame.to_world(n, b, 0.25))
+            for n, m in enumerate(marks) for a, b in m["rebate_line"]]
 
 
 def model_flap_segments(entry):
@@ -300,6 +331,7 @@ def _draw(op):
         cut_segments, hover = op.cut_segments, op.hover
         flap_segments = getattr(op, "flap_segments", ())
         pending = getattr(op, "pending_segments", {})
+        rebates = getattr(op, "rebate_segments", ())
     except Exception:  # the tool ended without cleaning up: drop the overlay
         _remove_overlay()
         return
@@ -326,6 +358,7 @@ def _draw(op):
         lines(cut_segments, COLORS["seam"], 2.0)
         lines(flap_segments, COLORS["flapped"], 3.0)
         gpu.state.depth_test_set("NONE")
+        lines(rebates, COLORS["rebate"], 2.0)
         for kind, segs in pending.items():
             lines(segs, COLORS["pending_" + kind], 4.0)
         if hover is not None:
@@ -432,6 +465,7 @@ class PAPERCRAFT_OT_edit_cuts(bpy.types.Operator):
         context.workspace.status_text_set(
             "Edit Cuts — click edge: cut / join (click a waiting edge to take it back)  ·  "
             "click tab: other side of the seam  ·  Shift+click tab: inside / outside  ·  "
+            "Shift+click butt fold or seam: rebate the other side  ·  "
             "click open edge (or Ctrl/Alt+click): flap on / off  ·  "
             "Apply Cuts button: unfold with your cuts  ·  Right-click / Esc / Done: finish"
         )
@@ -447,6 +481,8 @@ class PAPERCRAFT_OT_edit_cuts(bpy.types.Operator):
         self.cut_segments = model_cut_segments(entry)
         self.flap_segments = model_flap_segments(entry)
         self.pending_segments = pending_segments(entry)
+        src_obj = self.src_obj
+        self.rebate_segments = rebate_segments(entry, src_obj.papercraft) if src_obj else []
 
     def _finish(self, context):
         _remove_overlay()
@@ -499,6 +535,10 @@ class PAPERCRAFT_OT_edit_cuts(bpy.types.Operator):
             tab = self.entry.lay.tabs[self.hover.tab]
             if tab.partner is not None:
                 self.hover.action = "outer"  # Shift: glue inside <-> outside
+        elif event.shift and self.hover.tab is None:
+            info = self.entry.res.edges.get(self.hover.key)
+            if info is not None and _butt_edge(src_obj.papercraft, info):
+                self.hover.action = "butt"  # Shift: rebate the other side
         elif (event.ctrl or event.alt) and self.hover.action != "open":
             # Ctrl/Alt+click is for flaps: only open edges take one.
             self.hover = None

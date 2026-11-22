@@ -188,8 +188,13 @@ class PapercraftSettings(bpy.types.PropertyGroup):
         items=[
             ("CREASE", "Crease", "Score and bend: the board curves round the Fold Radius "
              "and pieces are shortened to suit"),
-            ("VGROOVE", "V-Groove", "Carve a V out of the back so the printed liner folds "
-             "sharp on the line (corrugated board); grooves are marked on Back Marks pages"),
+            ("VGROOVE", "V-Groove", "Carve a V out of the back, centred on the line, so the "
+             "printed liner folds sharp and the boards meet in a mitre (corrugated board); "
+             "grooves are marked on Back Marks pages"),
+            ("BUTT", "Butt", "The printed liner folds sharp on the line; on the back one side "
+             "is rebated (back and core cut away, liner kept) so its end butts against the "
+             "other board, which runs through. Square cut, easier than a V. Marked on Back "
+             "Marks pages; Shift+click a fold in Edit Cuts for the other side"),
         ],
         default="CREASE",
         update=_changed,
@@ -203,8 +208,13 @@ class PapercraftSettings(bpy.types.PropertyGroup):
         name="Joins",
         items=[
             ("TABS", "Glue Tabs", "Glue tabs along the seams, as for paper"),
-            ("MITRE", "Mitre", "Edge to edge, no tabs. Outside corners are bevelled away "
-             "at the back (marked on Back Marks pages) so the boards sit flush"),
+            ("MITRE", "Mitre", "Edge to edge, no tabs. Both pieces are bevelled away at "
+             "the back of outside corners (45 degrees on a box; marked on Back Marks pages) "
+             "so the boards sit flush"),
+            ("BUTT", "Butt", "Edge to edge, no tabs. One piece runs through to the corner; "
+             "the other is rebated (back and core cut away, liner kept) so its liner laps "
+             "over the first one's end. Marked on Back Marks pages; Shift+click a seam in "
+             "Edit Cuts for the other side"),
         ],
         default="TABS",
         update=_changed,
