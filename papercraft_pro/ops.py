@@ -246,10 +246,14 @@ class PAPERCRAFT_OT_export_svg(_Export, bpy.types.Operator):
         entry = live.get_or_build(context, obj)
         if entry is None:
             return {"CANCELLED"}
-        docs = write_pages(context, obj, entry, self.filepath, self)
+        written = []
+        docs = write_pages(context, obj, entry, self.filepath, self, written)
         if docs is None:
             return {"CANCELLED"}
-        self.report({"INFO"}, f"Wrote {len(docs)} page(s) to {os.path.dirname(self.filepath)}")
+        sets = len(export_contents(obj.papercraft))
+        self.report({"INFO"}, f"Wrote {len(written)} file(s)"
+                    + (f" ({sets} sets)" if sets > 1 else "")
+                    + f" to {os.path.dirname(self.filepath)}")
         return {"FINISHED"}
 
 
@@ -269,37 +273,53 @@ class PAPERCRAFT_OT_export_pdf(_Export, bpy.types.Operator):
         entry = live.get_or_build(context, obj)
         if entry is None:
             return {"CANCELLED"}
-        path = write_pdf(context, obj, entry, self.filepath, self)
+        written = []
+        path = write_pdf(context, obj, entry, self.filepath, self, written)
         if path is None:
             return {"CANCELLED"}
-        self.report({"INFO"}, f"Wrote {os.path.basename(path)}")
+        self.report({"INFO"}, "Wrote " + ", ".join(os.path.basename(p) for p in written))
         return {"FINISHED"}
 
 
-def _with_suffix(obj, filepath, default_ext):
+def export_contents(props):
+    """The main Content, then each Also Export choice not already written."""
+    out = [props.export_content]
+    out += [c for c in ALSO_ORDER if c in props.export_also and c not in out]
+    return out
+
+
+def _with_suffix(obj, filepath, default_ext, content=None):
     """(base, ext) with the content's suffix (_cut, _back ...) on the base."""
     base, ext = os.path.splitext(filepath)
-    suffix = SUFFIX.get(obj.papercraft.export_content, "")
+    suffix = SUFFIX.get(content or obj.papercraft.export_content, "")
     if suffix and not base.endswith(suffix):
         base += suffix
     return base, ext or default_ext
 
 
-def write_pdf(context, obj, entry, filepath, reporter=None):
+def write_pdf(context, obj, entry, filepath, reporter=None, written=None):
+    """One PDF per content (main, then Also Export). Returns the main
+    content's path; `written` (a list) collects every path."""
     from .core.pdf import svgs_to_pdf
     from .textures import decode_data_uri
 
-    docs = svg_documents(context, obj, entry, reporter)
-    if docs is None:
-        return None
-    base, ext = _with_suffix(obj, filepath, ".pdf")
-    path = base + ext
-    with open(path, "wb") as fh:
-        fh.write(svgs_to_pdf(docs, decode_data_uri, title=obj.name))
-    return path
+    first = None
+    for content in export_contents(obj.papercraft):
+        docs = svg_documents(context, obj, entry, reporter, content=content)
+        if docs is None:
+            return None
+        base, ext = _with_suffix(obj, filepath, ".pdf", content)
+        path = base + ext
+        with open(path, "wb") as fh:
+            fh.write(svgs_to_pdf(docs, decode_data_uri, title=obj.name))
+        first = first or path
+        if written is not None:
+            written.append(path)
+    return first
 
 
 SUFFIX = {"PRINT": "", "ART_CUT": "_art", "BACK": "_back", "CUT": "_cut", "CREASE": "_crease", "LINES": "_lines"}
+ALSO_ORDER = ("BACK", "CUT", "CREASE", "LINES")  # Also Export: line-only contents (no bake)
 
 
 # Notices shown once per Blender session (cleared when Blender restarts).
@@ -312,12 +332,17 @@ TEXTURE_FIX_NOTICE = (
 )
 
 
-def svg_documents(context, obj, entry, reporter=None):
+def svg_documents(context, obj, entry, reporter=None, content=None):
+    """The SVG pages for one content (default: the main Content). The
+    assembly page comes only with the main Content, so Also Export files
+    don't repeat it."""
     props = obj.papercraft
+    main = content is None or content == props.export_content
+    content = content or props.export_content
     mode = props.texture_mode
     textures = uvs = page_images = None
-    art_tabs = props.tab_texture or props.export_content == "ART_CUT"
-    if props.export_content not in ("PRINT", "ART_CUT"):
+    art_tabs = props.tab_texture or content == "ART_CUT"
+    if content not in ("PRINT", "ART_CUT"):
         mode = "WHITE"  # lines only: nothing to bake or embed
     if mode == "IMAGE":
         textures = textures_for(entry.src.images, props.texture_max)
@@ -364,7 +389,7 @@ def svg_documents(context, obj, entry, reporter=None):
         bleed=props.bleed,
         page_images=page_images,
         tab_texture=art_tabs and mode != "WHITE",
-        content=props.export_content,
+        content=content,
         dashed=props.dashed_folds,
         tab_fill=props.tab_fill,
         board=dict(thickness=props.board_thickness if props.board_thickness >= 1.0 else 0.0,
@@ -372,28 +397,36 @@ def svg_documents(context, obj, entry, reporter=None):
         glue_guides=props.glue_guides,
         glue_front=props.glue_guides_front,
         piece_letters=props.piece_letters and (
-            props.number_mode != "OFF" or props.export_content == "BACK"),
-        assembly=props.assembly_page,
+            props.number_mode != "OFF" or content == "BACK"),
+        assembly=props.assembly_page and main,
     )
 
 
-def write_pages(context, obj, entry, filepath, reporter=None):
-    docs = svg_documents(context, obj, entry, reporter)
-    if docs is None:
-        return None
-    base, ext = _with_suffix(obj, filepath, ".svg")
-    filepath = base + ext
+def write_pages(context, obj, entry, filepath, reporter=None, written=None):
+    """SVG pages for the main Content, then for each Also Export choice.
+    Returns the main content's documents; `written` (a list) collects every
+    path."""
     from .core.assembly import MARK
 
-    sheets = [d for d in docs if MARK not in d[:200]]
-    for n, doc in enumerate(docs, 1):
-        if MARK in doc[:200]:
-            path = f"{base}_assembly{ext}"
-        else:
-            path = filepath if len(sheets) == 1 else f"{base}_page{n:02d}{ext}"
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(doc)
-    return docs
+    first = None
+    for content in export_contents(obj.papercraft):
+        docs = svg_documents(context, obj, entry, reporter, content=content)
+        if docs is None:
+            return None
+        base, ext = _with_suffix(obj, filepath, ".svg", content)
+        single = base + ext
+        sheets = [d for d in docs if MARK not in d[:200]]
+        for n, doc in enumerate(docs, 1):
+            if MARK in doc[:200]:
+                path = f"{base}_assembly{ext}"
+            else:
+                path = single if len(sheets) == 1 else f"{base}_page{n:02d}{ext}"
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(doc)
+            if written is not None:
+                written.append(path)
+        first = docs if first is None else first
+    return first
 
 
 classes = (

@@ -252,6 +252,10 @@ def draw_export(layout, props):
     layout.use_property_decorate = False
     col = layout.column()
     col.prop(props, "export_content")
+    col.prop(props, "export_also")
+    extras = props.export_also - {props.export_content}
+    if extras:
+        col.label(text="Each written as its own file(s)", icon="INFO")
     art_cut = props.export_content == "ART_CUT"
     if props.export_content not in ("PRINT", "ART_CUT"):
         col.prop(props, "line_width")
@@ -261,7 +265,7 @@ def draw_export(layout, props):
             col.label(text="Cutters score each dash separately", icon="INFO")
         if props.export_content == "LINES":
             col.label(text="Creases are red, cuts black", icon="INFO")
-        if props.export_content == "BACK":
+        if props.export_content == "BACK" or "BACK" in extras:
             col.prop(props, "glue_guides")
         return
     col.prop(props, "texture_mode")
@@ -292,9 +296,9 @@ def draw_export(layout, props):
         col.prop(props, "line_color")
         col.prop(props, "line_opacity")
     sub = col.column()
-    sub.active = props.line_style != "NONE"
+    sub.active = props.line_style != "NONE" or bool(extras)  # extras always draw lines
     sub.prop(props, "line_width")
-    if not art_cut:
+    if not art_cut or extras:
         sub.prop(props, "dashed_folds")
         sub.prop(props, "fold_min_angle")
 

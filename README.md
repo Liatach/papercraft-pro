@@ -110,7 +110,10 @@ like; selecting a layout or rig jumps to its model.
    no fold lines over the art; saved with an `_art` suffix); or, for a cutting machine,
    *Cut Lines Only*, *Crease Lines Only* or *Cut + Crease*: plain solid
    strokes with no art or text, saved with a `_cut`, `_crease` or `_lines`
-   suffix so you can export both. For a Cricut, turn off **Dashed Folds**
+   suffix. **Also Export** writes more of these in the same export, each
+   as its own file(s): tick *Back*, *Cut*, *Crease* or *Cut + Crease* (Shift+click
+   for several) and one press gives you, say, the print pages, the back
+   marks and the cutter file together. For a Cricut, turn off **Dashed Folds**
    (it scores each dash separately), upload the cut and crease files, set
    the crease file to *Score* and attach them. In *Cut + Crease* the creases
    are red so they import as their own layer.
@@ -316,6 +319,7 @@ python tests/test_v13.py           # scene setup, render looks, glue guides
 python tests/test_v14.py           # assembly page, piece letters, true colours
 python tests/test_v15.py           # flaps on open edges, page arrangements
 python tests/test_v16.py           # Apply Cuts: cuts wait, untouched pieces kept
+python tests/test_v17.py           # Also Export: back, cut, crease files in one go
 scripts/test.sh                    # all of the above
 ```
 

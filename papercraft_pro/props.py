@@ -233,6 +233,21 @@ class PapercraftSettings(bpy.types.PropertyGroup):
         ],
         default="PRINT",
     )
+    export_also: EnumProperty(
+        name="Also Export",
+        description="Write these too, in the same export, each as its own file(s) "
+        "beside the main Content. Shift+click to pick several",
+        items=[
+            ("BACK", "Back", "Back Marks: the mirrored back of each sheet; file name ends _back"),
+            ("CUT", "Cut", "Cut Lines Only: piece and tab outlines; file name ends _cut"),
+            ("CREASE", "Crease", "Crease Lines Only: fold lines for scoring; file name "
+             "ends _crease"),
+            ("LINES", "Cut + Crease", "Cuts and creases in one file, creases red; file "
+             "name ends _lines"),
+        ],
+        options={"ENUM_FLAG"},
+        default=set(),
+    )
     dashed_folds: BoolProperty(
         name="Dashed Folds", default=True,
         description="Dash the fold lines. Turn off for cutting machines, which score a "
