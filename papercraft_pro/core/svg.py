@@ -9,12 +9,15 @@ Layers (Inkscape layers, so they can be toggled for print vs cut):
   cut       outline to cut
   numbers   matching glue-edge numbers
 
-Line styles:
+Line styles (print):
   DEFAULT   black cuts, red mountain, blue valley
   CUSTOM    one colour of your choice at a chosen opacity (e.g. white at
             40% over dark art, black at 30% over light art)
   NONE      lines kept in the file but hidden (print art only; show the
             layers again in Inkscape for a cutting machine)
+
+Cutter files (CUT, CREASE, LINES) use cut_color and crease_color (by
+default black and red here; the add-on passes the user's Cutter Colours).
 
 Numbers: FACES (inside both edges), CLEAN (on the tab, and on the scrap
 just outside the other edge, so nothing prints on the art) or OFF.
@@ -171,6 +174,9 @@ def export_pages(
     glue_front=False,
     piece_letters=True,
     assembly=False,
+    marked_folds=None,
+    cut_color="#000000",
+    crease_color="#ff0000",
 ):
     """Return a list of SVG documents (strings), one per page.
 
@@ -180,9 +186,10 @@ def export_pages(
               corner (the UV map that material's image uses)
     page_images  per page Texture of a baked page (overrides face fills)
     content   PRINT (art and lines), or for cutting machines: CUT (outlines
-              only), CREASE (fold lines only) or LINES (both; creases red so
-              they import as their own colour layer). Lines-only files are
-              plain solid strokes: no art, numbers or text.
+              only), CREASE (fold lines only) or LINES (both, in cut_color
+              and crease_color so they import as their own colour layers).
+              Lines-only files are plain solid strokes: no art, numbers or
+              text.
               ART_CUT is Print with the art carried onto the tabs and only the
               cut lines drawn (no fold lines on the art).
     dashed    dash the fold lines (turn off for cutting machines)
@@ -204,6 +211,10 @@ def export_pages(
               the back of each sheet mirrored (outlines, V-grooves with their
               fold line, mitre bevels, butt rebates).
     fold_min_angle  folds flatter than this (degrees) are not drawn
+    marked_folds  {edge key: "mountain" / "valley"}: folds the user marked.
+              Always drawn, in the marked direction, however flat (a box
+              modelled flat as its dieline has no fold angles at all).
+    cut_color, crease_color  hex colours of the lines in cutter files
     bleed     mm of colour/texture spill past edges, hides white slivers
     """
     H = lay.page_h
@@ -222,10 +233,13 @@ def export_pages(
         tab_texture = False
         base = (f"fill:none;stroke-width:{_fmt(line_width)};stroke-linejoin:round;"
                 "stroke-linecap:round")
-        crease = "#ff0000" if content == "LINES" else "#000000"
+        if content == "BACK":  # printed on the back of the board: plain black
+            cut_color = crease = "#000000"
+        else:
+            crease = crease_color
         solid = _line_styles("DEFAULT", line_width, dashed=dashed)
         lines = {
-            "cut": base + ";stroke:#000000",
+            "cut": base + f";stroke:{cut_color}",
             "mountain": base + f";stroke:{crease}" + solid["mountain"].split(";stroke:#c0392b")[1],
             "valley": base + f";stroke:{crease}" + solid["valley"].split(";stroke:#2471a3")[1],
         }
@@ -326,7 +340,10 @@ def export_pages(
                     if key in folds_done:
                         continue
                     folds_done.add(key)
-                    if abs(info.angle) >= min_fold and abs(info.angle) > 1e-9:
+                    marked = marked_folds.get(key) if marked_folds else None
+                    if marked:
+                        page[marked].append(line(a, b))
+                    elif abs(info.angle) >= min_fold and abs(info.angle) > 1e-9:
                         page["mountain" if info.angle > 0 else "valley"].append(line(a, b))
                     continue
                 tab = tab_on.get((f, k))

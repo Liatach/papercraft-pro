@@ -50,7 +50,7 @@ for name, doc in (("cut", cut), ("crease", crease), ("lines", both)):
         assert banned not in doc, (name, banned)
 assert 'id="cut"' in cut and 'id="mountain"' not in cut and 'id="valley"' not in cut
 assert 'id="cut"' not in crease and 'id="mountain"' in crease
-assert "stroke:#ff0000" in both and "stroke:#000000" in both
+assert "stroke:#0000ff" in both and "stroke:#00ff00" in both  # Green / Blue default
 n_cut = cut.count("<path")
 n_fold = crease.count("<path")
 print(f"cut paths {n_cut}, crease paths {n_fold}, combined {both.count('<path')}")

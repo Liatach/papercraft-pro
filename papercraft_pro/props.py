@@ -243,6 +243,28 @@ class PapercraftSettings(bpy.types.PropertyGroup):
         ],
         default="PRINT",
     )
+    cutter_colors: EnumProperty(
+        name="Cutter Colours",
+        description="Line colours in the cutter files (Cut, Crease, Cut + Crease), so a "
+        "cutter or its software can tell cuts from creases. Colour conventions differ "
+        "between machines and print shops, so pick the one yours expects",
+        items=[
+            ("GREEN_BLUE", "Green / Blue", "Cuts green, creases blue"),
+            ("BLACK_RED", "Black / Red", "Cuts black, creases red (common on packaging "
+             "dielines)"),
+            ("RED_BLUE", "Red / Blue", "Cuts red, creases blue (common for laser cutters)"),
+            ("CUSTOM", "Custom", "Pick both colours"),
+        ],
+        default="GREEN_BLUE",
+    )
+    cut_color: FloatVectorProperty(
+        name="Cut", subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0,
+        default=(0.0, 1.0, 0.0), description="Colour of cut lines in cutter files",
+    )
+    crease_color: FloatVectorProperty(
+        name="Crease", subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0,
+        default=(0.0, 0.0, 1.0), description="Colour of crease (fold) lines in cutter files",
+    )
     export_also: EnumProperty(
         name="Also Export",
         description="Write these too, in the same export, each as its own file(s) "

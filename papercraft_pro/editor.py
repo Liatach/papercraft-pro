@@ -25,7 +25,7 @@ from mathutils.geometry import intersect_point_line
 from . import build, live
 from . import targets as T
 from .core.unfold import KIND_FOLD, edge_key
-from .mesh_io import FLIP_ATTR, JOIN_ATTR, OPEN_ATTR, OUTER_ATTR
+from .mesh_io import FLIP_ATTR, FOLD_ATTR, JOIN_ATTR, OPEN_ATTR, OUTER_ATTR
 
 COLORS = {
     "cut": (1.0, 0.35, 0.1, 1.0),  # hover: will cut
@@ -230,9 +230,10 @@ def apply_pick(src_obj, p, entry=None):
         attr.data[ei].value = 0 if attr.data[ei].value else 1
     elif p.action == "cut":
         mesh.edges[ei].use_seam = True
-        attr = mesh.attributes.get(JOIN_ATTR)
-        if attr is not None:
-            attr.data[ei].value = 0
+        for name in (JOIN_ATTR, FOLD_ATTR):  # a cut takes the fold mark off too
+            attr = mesh.attributes.get(name)
+            if attr is not None:
+                attr.data[ei].value = 0
     elif p.action == "join":
         mesh.edges[ei].use_seam = False
         _int_attr(mesh, JOIN_ATTR).data[ei].value = 1

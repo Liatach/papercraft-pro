@@ -95,6 +95,11 @@ class PAPERCRAFT_PT_main(_Base, bpy.types.Panel):
             row = box.row(align=True)
             row.operator("mesh.mark_seam", text="Cut Here").clear = False
             row.operator("mesh.mark_seam", text="Join").clear = True
+            box.label(text="Folds (e.g. a box modelled flat)")
+            row = box.row(align=True)
+            row.operator("papercraft.mark_fold", text="Mountain").kind = "MOUNTAIN"
+            row.operator("papercraft.mark_fold", text="Valley").kind = "VALLEY"
+            row.operator("papercraft.mark_fold", text="", icon="X").kind = "CLEAR"
             if not props.live:
                 box.label(text="Apply Cuts to see changes", icon="INFO")
 
@@ -287,6 +292,14 @@ class PAPERCRAFT_PT_animate(_Child, bpy.types.Panel):
             layout.operator("papercraft.animate", icon="KEY_HLT")
 
 
+def _cutter_colors(col, props):
+    col.prop(props, "cutter_colors")
+    if props.cutter_colors == "CUSTOM":
+        row = col.row(align=True)
+        row.prop(props, "cut_color")
+        row.prop(props, "crease_color")
+
+
 def draw_export(layout, props):
     """Export settings (sidebar panel and the export file dialog)."""
     layout.use_property_split = True
@@ -304,8 +317,8 @@ def draw_export(layout, props):
         col.prop(props, "fold_min_angle")
         if props.dashed_folds:
             col.label(text="Cutters score each dash separately", icon="INFO")
-        if props.export_content == "LINES":
-            col.label(text="Creases are red, cuts black", icon="INFO")
+        if props.export_content != "BACK":
+            _cutter_colors(col, props)
         if props.export_content == "BACK" or "BACK" in extras:
             col.prop(props, "glue_guides")
         return
@@ -336,6 +349,8 @@ def draw_export(layout, props):
     if props.line_style == "CUSTOM":
         col.prop(props, "line_color")
         col.prop(props, "line_opacity")
+    if extras - {"BACK"}:
+        _cutter_colors(col, props)
     sub = col.column()
     sub.active = props.line_style != "NONE" or bool(extras)  # extras always draw lines
     sub.prop(props, "line_width")

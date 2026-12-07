@@ -10,12 +10,15 @@ JOIN_ATTR = "papercraft_join"  # INT on edges: user forced this edge to fold
 FLIP_ATTR = "papercraft_tab_flip"  # INT on edges: user flipped the tab side
 OUTER_ATTR = "papercraft_tab_outer"  # INT on edges: tab glues on the outside
 OPEN_ATTR = "papercraft_open_tab"  # INT on edges: flap on an open edge
+FOLD_ATTR = "papercraft_fold"  # INT on edges: marked fold, 1 mountain, 2 valley
+FOLD_KINDS = {1: "mountain", 2: "valley"}
 COLOR_TOLERANCE = 0.08
 
 
 class SourceData:
     __slots__ = (
-        "verts", "polys", "seams", "joins", "flips", "outer", "open_tabs", "materials", "uvs",
+        "verts", "polys", "seams", "joins", "flips", "outer", "open_tabs", "folds",
+        "materials", "uvs",
         "colors",
         "mat_list", "images", "signature", "cut_signature", "geom_signature", "topology_ok",
         "rule_cuts",
@@ -29,6 +32,7 @@ class SourceData:
         self.polys = []
         self.seams = []  # user seams + cuts from rules (materials, colours, sharp)
         self.joins = []
+        self.folds = {}  # edge key -> "mountain" / "valley": marked folds (Mark Fold)
         self.flips = []
         self.outer = []
         self.open_tabs = []  # open edges given a flap
@@ -239,6 +243,11 @@ def read_object(obj, depsgraph, rules=None):
                 out.extend(
                     (e.verts[0].index, e.verts[1].index) for e in bm.edges if e[layer]
                 )
+        layer = bm.edges.layers.int.get(FOLD_ATTR)
+        if layer is not None:
+            for e in bm.edges:
+                if e[layer] in FOLD_KINDS:
+                    data.folds[_key(e.verts[0].index, e.verts[1].index)] = FOLD_KINDS[e[layer]]
         for name in bm.loops.layers.uv.keys():
             layer = bm.loops.layers.uv[name]
             data.uv_layers[name] = [[tuple(lp[layer].uv) for lp in f.loops] for f in bm.faces]
@@ -276,6 +285,11 @@ def read_object(obj, depsgraph, rules=None):
                 attr = mesh.attributes.get(name)
                 if attr is not None and attr.domain == "EDGE":
                     out.extend(k for k, d in zip(edge_keys, attr.data) if d.value)
+            attr = mesh.attributes.get(FOLD_ATTR)
+            if attr is not None and attr.domain == "EDGE":
+                for k, d in zip(edge_keys, attr.data):
+                    if d.value in FOLD_KINDS:
+                        data.folds[_key(*k)] = FOLD_KINDS[d.value]
             _read_corner_layers(mesh, data)
             data.uvs = data.uv_layers.get(uv_name) if uv_name else None
             if rules.get("colors") and color_info:
@@ -283,6 +297,9 @@ def read_object(obj, depsgraph, rules=None):
         finally:
             eval_obj.to_mesh_clear()
 
+    # A marked fold is never cut: it wins over a seam or a cut rule.
+    seams = [k for k in seams if _key(*k) not in data.folds]
+    data.joins.extend(data.folds)
     data.user_seams = {(a, b) if a < b else (b, a) for a, b in seams}
     cuts = list(seams) if rules.get("seams", True) else []
     extra = []
@@ -309,6 +326,7 @@ def read_object(obj, depsgraph, rules=None):
         for s in group:
             h.update(struct.pack("2i", *s))
         h.update(b"#")
+    h.update(bytes(str(sorted(data.folds.items())), "ascii"))
     # Everything above decides where the cuts go; tab choices below only
     # change the layout, so they can re-use the last unfold.
     data.cut_signature = h.hexdigest() + str(hash(tuple(data.materials)))
@@ -324,6 +342,10 @@ def read_object(obj, depsgraph, rules=None):
                             for c in data.face_colors]), "ascii"))
     data.signature = h.hexdigest()
     return data
+
+
+def _key(a, b):
+    return (a, b) if a < b else (b, a)
 
 
 def _read_corner_layers(mesh, data):

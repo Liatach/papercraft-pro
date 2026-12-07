@@ -115,12 +115,22 @@ like; selecting a layout or rig jumps to its model.
    for several) and one press gives you, say, the print pages, the back
    marks and the cutter file together. For a Cricut, turn off **Dashed Folds**
    (it scores each dash separately), upload the cut and crease files, set
-   the crease file to *Score* and attach them. In *Cut + Crease* the creases
-   are red so they import as their own layer.
+   the crease file to *Score* and attach them. In *Cut + Crease* cuts and
+   creases are different colours so they import as separate layers.
+   **Cutter Colours** picks them: *Green / Blue* (default), *Black / Red*
+   (common on packaging dielines), *Red / Blue* (common for laser cutters)
+   or *Custom*. Machines and print shops differ, so use whatever yours
+   expects. Back Marks stay black.
 
 ### Cut along
 
 * **Seams**: Blender seams (Edit Mode: *Cut Here / Join*, or Edit Cuts).
+* **Marked folds**: in Edit Mode, select edges and press *Mountain* or
+  *Valley* under *Folds*. A marked fold is never cut and is always drawn as
+  a crease in the direction you chose, even where the model is flat. So a
+  box can be modelled flat, as its dieline: model the outline as one flat
+  mesh, mark the fold lines, and export. (Cutting a marked fold in Edit
+  Cuts takes the mark off; the X button clears it.)
 * **Material Boundaries**: each material becomes its own piece.
 * **Colour Boundaries**: paint regions in Vertex Paint mode (or any colour
   attribute) and every colour change becomes a cut.
@@ -335,6 +345,7 @@ python tests/test_v15.py           # flaps on open edges, page arrangements
 python tests/test_v16.py           # Apply Cuts: cuts wait, untouched pieces kept
 python tests/test_v17.py           # Also Export: back, cut, crease files in one go
 python tests/test_v18.py           # butt folds and joins, Material panel pictures
+python tests/test_v19.py           # Mark Fold on flat models, Cutter Colours
 scripts/test.sh                    # all of the above
 ```
 

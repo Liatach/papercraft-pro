@@ -2,7 +2,7 @@
 import os
 
 import bpy
-from bpy.props import IntProperty, StringProperty
+from bpy.props import EnumProperty, IntProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper
 
 from . import build, live
@@ -62,6 +62,66 @@ class PAPERCRAFT_OT_apply_cuts(_NeedsModel, bpy.types.Operator):
             + (f"{extra} further cut(s) chosen for you so the pieces lie flat" if extra
                else "Your cuts were enough: none added"),
         )
+        return {"FINISHED"}
+
+
+class PAPERCRAFT_OT_mark_fold(bpy.types.Operator):
+    bl_idname = "papercraft.mark_fold"
+    bl_label = "Mark Fold"
+    bl_description = (
+        "Mark the selected edges as folds: never cut, and drawn as a crease even where "
+        "the model is flat (a box modelled flat as its dieline)"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    kind: EnumProperty(
+        items=[("MOUNTAIN", "Mountain", "Fold away from you, printed side up"),
+               ("VALLEY", "Valley", "Fold towards you, printed side up"),
+               ("CLEAR", "Clear", "Remove the fold mark")],
+        default="MOUNTAIN",
+    )
+
+    @classmethod
+    def description(cls, context, properties):
+        return {
+            "MOUNTAIN": "Mark the selected edges as mountain folds (away from you, printed "
+                        "side up): never cut, and drawn as creases even where the model is flat",
+            "VALLEY": "Mark the selected edges as valley folds (towards you, printed side "
+                      "up): never cut, and drawn as creases even where the model is flat",
+            "CLEAR": "Remove the fold mark from the selected edges",
+        }[properties.kind]
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.type == "MESH" and context.mode == "EDIT_MESH"
+
+    def execute(self, context):
+        import bmesh
+
+        from .mesh_io import FOLD_ATTR
+
+        value = {"MOUNTAIN": 1, "VALLEY": 2, "CLEAR": 0}[self.kind]
+        count = 0
+        for obj in context.objects_in_mode_unique_data or [context.active_object]:
+            bm = bmesh.from_edit_mesh(obj.data)
+            layer = bm.edges.layers.int.get(FOLD_ATTR)
+            if layer is None:
+                if not value:
+                    continue
+                layer = bm.edges.layers.int.new(FOLD_ATTR)
+            for e in bm.edges:
+                if e.select:
+                    e[layer] = value
+                    if value:
+                        e.seam = False  # a fold is never a cut
+                    count += 1
+            bmesh.update_edit_mesh(obj.data, loop_triangles=False, destructive=False)
+        if not count:
+            self.report({"WARNING"}, "Select some edges first")
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"{count} edge(s): " + (
+            "fold mark cleared" if not value else self.kind.lower() + " fold"))
         return {"FINISHED"}
 
 
@@ -281,6 +341,21 @@ class PAPERCRAFT_OT_export_pdf(_Export, bpy.types.Operator):
         return {"FINISHED"}
 
 
+CUTTER_COLORS = {"GREEN_BLUE": ("#00ff00", "#0000ff"), "BLACK_RED": ("#000000", "#ff0000"),
+                 "RED_BLUE": ("#ff0000", "#0000ff")}
+
+
+def _hex(rgb):
+    return "#" + "".join(f"{round(max(0.0, min(1.0, c)) * 255):02x}" for c in rgb)
+
+
+def cutter_colors(props):
+    """(cut, crease) hex colours for the cutter files."""
+    if props.cutter_colors == "CUSTOM":
+        return _hex(props.cut_color), _hex(props.crease_color)
+    return CUTTER_COLORS[props.cutter_colors]
+
+
 def export_contents(props):
     """The main Content, then each Also Export choice not already written."""
     out = [props.export_content]
@@ -391,6 +466,9 @@ def svg_documents(context, obj, entry, reporter=None, content=None):
         tab_texture=art_tabs and mode != "WHITE",
         content=content,
         dashed=props.dashed_folds,
+        marked_folds=entry.src.folds,
+        cut_color=cutter_colors(props)[0],
+        crease_color=cutter_colors(props)[1],
         tab_fill=props.tab_fill,
         board=dict(thickness=props.board_thickness if props.board_thickness >= 1.0 else 0.0,
                    fold_style=props.fold_style, join_style=props.join_style,
@@ -433,6 +511,7 @@ def write_pages(context, obj, entry, filepath, reporter=None, written=None):
 classes = (
     PAPERCRAFT_OT_unfold,
     PAPERCRAFT_OT_apply_cuts,
+    PAPERCRAFT_OT_mark_fold,
     PAPERCRAFT_OT_clear,
     PAPERCRAFT_OT_frame_layout,
     PAPERCRAFT_OT_reset_layout,
